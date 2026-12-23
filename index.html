@@ -1,0 +1,1601 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="color-scheme" content="light" />
+<meta name="theme-color" content="#a8d4ec" />
+<meta name="application-name" content="地球儀" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="地球儀" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/app-icon-180.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/app-icon-192.png" />
+<title>地球儀</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "PingFang TC", "PingFang SC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+    background: #a8d4ec; color: #1f2a37;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  button { font-family: inherit; cursor: pointer; }
+  .view { position: absolute; inset: 0; display: none; }
+  .view.active { display: block; }
+
+  /* ---------- globe ---------- */
+  #view-globe { background: radial-gradient(120% 90% at 50% 38%, #cdeaf7 0%, #a8d4ec 55%, #7fb8dd 100%); }
+  #globe-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  #hint {
+    position: absolute; left: 50%; bottom: calc(18px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    transform: translateX(-50%);
+    background: rgba(255,255,255,.88); color: #33506b; font-size: 14px; font-weight: 600;
+    padding: 7px 16px; border-radius: 999px; box-shadow: 0 2px 10px rgba(31,64,92,.25);
+    pointer-events: none; white-space: nowrap; transition: opacity .5s;
+  }
+  #zoom-btns {
+    position: absolute; right: 14px;
+    bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  #zoom-btns button {
+    width: 46px; height: 46px; border-radius: 50%; border: none;
+    background: rgba(255,255,255,.92); color: #33506b; font-size: 24px; font-weight: 700;
+    box-shadow: 0 2px 10px rgba(31,64,92,.3); line-height: 1;
+  }
+  #zoom-btns button:active { background: #dceefb; }
+
+  /* ---------- country & info headers ---------- */
+  .page { display: none; flex-direction: column; background: #cdeaf7; }
+  .page.active { display: flex; }
+  .bar {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; background: rgba(255,255,255,.94);
+    box-shadow: 0 1px 8px rgba(31,64,92,.18); z-index: 5;
+  }
+  .back-btn, .info-btn {
+    border: none; border-radius: 999px; padding: 9px 16px; font-size: 16px; font-weight: 700;
+    background: #2f6f9f; color: #fff; white-space: nowrap; min-height: 42px;
+  }
+  .back-btn:active, .info-btn:active { background: #24597f; }
+  .info-btn { background: #e07a5f; }
+  .info-btn:active { background: #c75f45; }
+  .flag-box {
+    flex: 0 0 auto; border-radius: 5px; overflow: hidden;
+    box-shadow: 0 1px 5px rgba(31,64,92,.4); background: #fff;
+    background-repeat: no-repeat;
+  }
+  .title-names { flex: 1 1 auto; min-width: 0; line-height: 1.15; }
+  .title-zh { font-size: 26px; font-weight: 800; color: #17334d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title-en { font-size: 16px; font-weight: 600; color: #5b7a94; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .speak-btn {
+    flex: 0 0 auto; width: 46px; height: 46px; border-radius: 50%; border: none;
+    background: #dceefb; display: flex; align-items: center; justify-content: center;
+  }
+  .speak-btn:active { background: #bcdcf5; }
+  .speak-btn svg { width: 26px; height: 26px; fill: #2f6f9f; }
+
+  /* ---------- country map ---------- */
+  #map-wrap { position: relative; flex: 1 1 auto; overflow: hidden;
+    background: radial-gradient(120% 90% at 50% 40%, #d8f0fa 0%, #b5dcf2 60%, #93c6e6 100%); }
+  #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .city-label {
+    position: absolute; transform: translate(-50%, -50%);
+    background: rgba(255,255,255,.9); border: 1.5px solid rgba(47,111,159,.45);
+    border-radius: 9px; padding: 2px 8px 3px; text-align: center; line-height: 1.18;
+    box-shadow: 0 1px 5px rgba(31,64,92,.22); z-index: 3; min-height: 0;
+  }
+  .city-label .zh { display: block; font-size: 17px; font-weight: 800; color: #17334d; white-space: nowrap; }
+  .city-label .en { display: block; font-size: 12px; font-weight: 600; color: #5b7a94; white-space: nowrap; }
+  .city-label.capital { border-color: rgba(214,69,65,.65); }
+  .city-label.capital .zh { color: #d64541; }
+  .city-label.playing { background: #fff3c9; border-color: #e0a92e; }
+
+  /* ---------- info page ---------- */
+  #info-scroll { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 18px 16px calc(28px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+  .info-card { max-width: 640px; margin: 0 auto; background: rgba(255,255,255,.95);
+    border-radius: 18px; box-shadow: 0 3px 16px rgba(31,64,92,.2); padding: 8px 20px; }
+  .info-row { display: flex; align-items: center; gap: 14px; padding: 13px 2px;
+    border-bottom: 1.5px solid #e3eef5; }
+  .info-row:last-child { border-bottom: none; }
+  .info-key { flex: 0 0 92px; font-size: 16px; font-weight: 800; color: #2f6f9f; }
+  .info-val { flex: 1 1 auto; font-size: 19px; font-weight: 700; color: #17334d; }
+  .info-val small { font-size: 15px; font-weight: 600; color: #5b7a94; }
+  .plug-icons { display: flex; gap: 14px; flex-wrap: wrap; }
+  .plug-item { text-align: center; }
+  .plug-item svg { width: 54px; height: 54px; display: block; }
+  .plug-item .plug-name { font-size: 14px; font-weight: 800; color: #33506b; margin-top: 2px; }
+  /* ---------- flag gallery ---------- */
+  #top-left {
+    position: absolute; left: 14px; top: 14px;
+    display: flex; flex-direction: row;
+  }
+  #top-btns {
+    position: absolute; right: 14px; top: 14px;
+    display: flex; flex-direction: row; gap: 8px; justify-content: flex-end;
+  }
+  #top-left button, #top-btns button {
+    display: flex; align-items: center; gap: 7px;
+    border: none; border-radius: 999px; padding: 11px 18px;
+    background: rgba(255,255,255,.94); color: #17334d;
+    font-size: 17px; font-weight: 800; box-shadow: 0 2px 10px rgba(31,64,92,.3);
+    white-space: nowrap; flex: 0 0 auto;
+  }
+  #top-left button:active, #top-btns button:active { background: #dceefb; }
+  #gallery-btn svg { width: 22px; height: 22px; flex: 0 0 auto; }
+  @media (max-width: 560px) {
+    #top-left { left: 10px; top: 10px; }
+    #top-btns { right: 10px; top: 10px; gap: 6px; }
+    #top-left button, #top-btns button { font-size: 15px; padding: 9px 13px; gap: 5px; }
+    #gallery-btn svg { width: 19px; height: 19px; }
+  }
+  /* ---------- challenges ---------- */
+  #view-challenge { background: #cdeaf7; }
+  #chal-streak {
+    flex: 0 0 auto; font-size: 16px; font-weight: 800; color: #33506b;
+    background: #fff3c9; border-radius: 999px; padding: 8px 14px; white-space: nowrap;
+  }
+  #chal-modebar {
+    flex: 0 0 auto; display: flex; justify-content: center; padding: 12px 12px 2px;
+  }
+  #chal-question {
+    flex: 0 0 auto; height: 196px; margin: 10px 14px 4px;
+    background: rgba(255,255,255,.96); border-radius: 18px;
+    box-shadow: 0 2px 12px rgba(31,64,92,.2);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; padding: 12px; position: relative;
+  }
+  #chal-q-flag { display: none; }
+  #chal-q-zh { font-size: 40px; font-weight: 800; color: #17334d; text-align: center; line-height: 1.15; }
+  #chal-q-en { font-size: 21px; font-weight: 600; color: #5b7a94; text-align: center; }
+  #chal-q-text { font-size: 23px; font-weight: 800; color: #33506b; text-align: center; }
+  #chal-speak {
+    position: absolute; right: 12px; top: 12px;
+    width: 46px; height: 46px; border-radius: 50%; border: none;
+    background: #dceefb; display: flex; align-items: center; justify-content: center;
+  }
+  #chal-speak:active { background: #bcdcf5; }
+  #chal-speak svg { width: 26px; height: 26px; fill: #2f6f9f; }
+  #chal-feedback {
+    flex: 0 0 auto; height: 38px; display: flex; align-items: center; justify-content: center;
+    font-size: 21px; font-weight: 800; color: #33506b;
+  }
+  #chal-feedback.good { color: #2e7d46; }
+  #chal-feedback.try { color: #c75f45; }
+  #chal-options {
+    flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr; gap: 12px;
+    padding: 2px 14px 10px; max-width: 760px; width: 100%; margin: 0 auto;
+    min-height: 0;
+  }
+  .chal-option {
+    border: 3px solid transparent; background: rgba(255,255,255,.96);
+    border-radius: 18px; box-shadow: 0 2px 10px rgba(31,64,92,.18);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; padding: 10px 8px; min-height: 0; min-width: 0;
+  }
+  .chal-option:active { background: #dceefb; }
+  .chal-option .opt-zh { font-size: 27px; font-weight: 800; color: #17334d; text-align: center; line-height: 1.15; }
+  .chal-option .opt-zh.long { font-size: 21px; }
+  .chal-option .opt-en { font-size: 16px; font-weight: 600; color: #5b7a94; text-align: center; }
+  .chal-option.correct { border-color: #2e7d46; background: #e2f4e4; }
+  .chal-option.wrong { opacity: .38; }
+  .chal-option:disabled { cursor: default; }
+  #chal-footer {
+    flex: 0 0 auto; display: flex; gap: 12px;
+    padding: 4px 14px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    max-width: 760px; width: 100%; margin: 0 auto;
+  }
+  #chal-footer button {
+    flex: 1 1 0; border: none; border-radius: 999px; padding: 15px 10px;
+    font-size: 20px; font-weight: 800; min-height: 56px;
+  }
+  #chal-change { background: #2f6f9f; color: #fff; }
+  #chal-change:active { background: #24597f; }
+  #chal-next { background: #e07a5f; color: #fff; }
+  #chal-next:active:not(:disabled) { background: #c75f45; }
+  #chal-next:disabled { background: #c8d6e0; color: #7d95a8; }
+  @media (max-width: 560px) {
+    #chal-question { height: 168px; }
+    #chal-q-zh { font-size: 32px; }
+    #chal-q-en { font-size: 18px; }
+    #chal-q-text { font-size: 20px; }
+    .chal-option .opt-zh { font-size: 22px; }
+    .chal-option .opt-zh.long { font-size: 17px; }
+    .chal-option .opt-en { font-size: 13.5px; }
+    #chal-streak { font-size: 14px; padding: 7px 11px; }
+  }
+  .seg-toggle { display: flex; background: #dceefb; border-radius: 999px; padding: 3px; flex: 0 0 auto; }
+  .seg-toggle button {
+    border: none; background: transparent; border-radius: 999px;
+    padding: 8px 16px; font-size: 16px; font-weight: 800; color: #33506b; min-height: 40px;
+  }
+  .seg-toggle button.active { background: #2f6f9f; color: #fff; }
+  #gallery-detail {
+    flex: 0 0 auto; height: 112px; margin: 12px 12px 4px;
+    background: rgba(255,255,255,.96); border-radius: 16px;
+    box-shadow: 0 2px 12px rgba(31,64,92,.2);
+    display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+  }
+  #gallery-detail .detail-names { flex: 1 1 auto; min-width: 0; line-height: 1.25; }
+  #detail-zh { font-size: 26px; font-weight: 800; color: #17334d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #detail-en { font-size: 16px; font-weight: 600; color: #5b7a94; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #detail-cap { font-size: 17px; font-weight: 700; color: #33506b; margin-top: 3px; }
+  #detail-cap b { color: #d64541; }
+  #detail-go {
+    flex: 0 0 auto; border: none; border-radius: 999px; padding: 12px 18px;
+    background: #e07a5f; color: #fff; font-size: 17px; font-weight: 800; min-height: 48px;
+  }
+  #detail-go:disabled { background: #c8d6e0; color: #7d95a8; }
+  #detail-go:active:not(:disabled) { background: #c75f45; }
+  #gallery-scroll { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 8px 12px calc(24px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+  .gallery-section-title {
+    display: flex; align-items: center; gap: 9px;
+    font-size: 20px; font-weight: 800; color: #17334d; margin: 18px 2px 10px;
+  }
+  .gallery-section-title .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); box-shadow: 0 1px 4px rgba(31,64,92,.35); }
+  .gallery-section-title .count { font-size: 14px; font-weight: 700; color: #5b7a94; }
+  .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 10px; }
+  .flag-cell {
+    border: 2.5px solid transparent; background: rgba(255,255,255,.94);
+    border-radius: 14px; padding: 9px 4px 7px; text-align: center;
+    box-shadow: 0 1px 6px rgba(31,64,92,.16); min-height: 0;
+  }
+  .flag-cell .flag-holder { height: 50px; display: flex; align-items: center; justify-content: center; }
+  .flag-cell .cell-zh { font-size: 15px; font-weight: 800; color: #17334d; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .flag-cell .cell-zh.long { font-size: 12.5px; }
+  .flag-cell .cell-zh.xlong { font-size: 10.5px; }
+  .flag-cell .cell-en.long { font-size: 9.5px; }
+  .flag-cell .cell-en.xlong { font-size: 8px; }
+  .flag-cell .cell-en { font-size: 11px; font-weight: 600; color: #5b7a94; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .flag-cell.selected { border-color: #e0a92e; background: #fff3c9; }
+
+  @media (max-width: 560px) {
+    .title-zh { font-size: 21px; }
+    .title-en { font-size: 14px; }
+    .back-btn, .info-btn { font-size: 14px; padding: 8px 12px; }
+    .city-label .zh { font-size: 15px; }
+    .city-label .en { font-size: 11px; }
+    .info-key { flex-basis: 78px; font-size: 15px; }
+    .info-val { font-size: 17px; }
+    #detail-zh { font-size: 22px; }
+    #detail-en { font-size: 14px; }
+    #detail-cap { font-size: 15px; }
+    #detail-go { font-size: 15px; padding: 10px 13px; }
+    #gallery-detail { gap: 10px; padding: 10px 12px; }
+    .bar { gap: 7px; padding: 9px 10px; }
+    .back-btn, .info-btn { padding: 8px 11px; font-size: 15px; }
+    .title-zh { font-size: 21px; }
+    .title-en { font-size: 13.5px; }
+    .speak-btn { width: 40px; height: 40px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="view-globe" class="view active">
+  <canvas id="globe-canvas"></canvas>
+  <div id="top-left">
+    <button id="gallery-btn">
+      <svg viewBox="0 0 24 24"><path d="M5 3v18" stroke="#33506b" stroke-width="2.4" stroke-linecap="round"/><path d="M5 4c4-2.2 7 2.2 14 0v9c-7 2.2-10-2.2-14 0z" fill="#e07a5f"/></svg>
+      國旗圖鑑
+    </button>
+  </div>
+  <div id="top-btns">
+    <button id="chal-flag-btn">猜國旗</button>
+    <button id="chal-cap-btn">猜首都</button>
+  </div>
+  <div id="hint">拖曳旋轉 ・ 兩指縮放 ・ 點國家看地圖</div>
+  <div id="zoom-btns">
+    <button id="zoom-in" aria-label="放大">＋</button>
+    <button id="zoom-out" aria-label="縮小">－</button>
+    <button id="zoom-reset" aria-label="回到全圖">◎</button>
+  </div>
+</div>
+
+<div id="view-gallery" class="view page">
+  <div class="bar">
+    <button class="back-btn" id="gallery-back">← 地球儀</button>
+    <div class="title-names">
+      <div class="title-zh">國旗圖鑑</div>
+      <div class="title-en">Flags</div>
+    </div>
+    <div class="seg-toggle" id="gallery-toggle">
+      <button id="toggle-region" class="active">依洲別</button>
+      <button id="toggle-color">依顏色</button>
+    </div>
+  </div>
+  <div id="gallery-detail">
+    <div class="flag-box" id="detail-flag" style="display:none"></div>
+    <div class="detail-names">
+      <div id="detail-zh">點一面國旗</div>
+      <div id="detail-en">Tap a flag</div>
+      <div id="detail-cap">聽國名，看首都</div>
+    </div>
+    <button id="detail-go" disabled>看國家地圖</button>
+  </div>
+  <div id="gallery-scroll"><div id="gallery-body"></div></div>
+</div>
+
+<div id="view-country" class="view page">
+  <div class="bar">
+    <button class="back-btn" id="country-back">← 世界地圖</button>
+    <div class="flag-box" id="country-flag"></div>
+    <div class="title-names">
+      <div class="title-zh" id="country-zh"></div>
+      <div class="title-en" id="country-en"></div>
+    </div>
+    <button class="speak-btn" id="country-speak" aria-label="唸國名">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+    </button>
+    <button class="info-btn" id="country-info">國家簡介</button>
+  </div>
+  <div id="map-wrap">
+    <canvas id="map-canvas"></canvas>
+    <div id="city-labels"></div>
+  </div>
+</div>
+
+<div id="view-challenge" class="view page">
+  <div class="bar">
+    <button class="back-btn" id="chal-back">← 地球儀</button>
+    <div class="title-names">
+      <div class="title-zh" id="chal-title">猜國旗</div>
+      <div class="title-en" id="chal-subtitle">Guess the Flag</div>
+    </div>
+    <div id="chal-streak">連續答對 0</div>
+  </div>
+  <div id="chal-modebar">
+    <div class="seg-toggle" id="chal-modes">
+      <button id="chal-mode-a" class="active"></button>
+      <button id="chal-mode-b"></button>
+    </div>
+  </div>
+  <div id="chal-question">
+    <div class="flag-box" id="chal-q-flag"></div>
+    <div id="chal-q-zh"></div>
+    <div id="chal-q-en"></div>
+    <div id="chal-q-text"></div>
+    <button id="chal-speak" aria-label="再聽一次題目">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+    </button>
+  </div>
+  <div id="chal-feedback"></div>
+  <div id="chal-options"></div>
+  <div id="chal-footer">
+    <button id="chal-change">換一題</button>
+    <button id="chal-next" disabled>下一題</button>
+  </div>
+</div>
+
+<div id="view-info" class="view page">
+  <div class="bar">
+    <button class="back-btn" id="info-back">← 國家地圖</button>
+    <div class="flag-box" id="info-flag"></div>
+    <div class="title-names">
+      <div class="title-zh" id="info-zh"></div>
+      <div class="title-en" id="info-en"></div>
+    </div>
+  </div>
+  <div id="info-scroll"><div class="info-card" id="info-card"></div></div>
+</div>
+
+<script src="assets/data.js"></script>
+<script>
+(function () {
+  'use strict';
+  var G = window.GLOBE;
+  var DEG = Math.PI / 180;
+  var countries = G.countries;
+  var byCode = {};
+  countries.forEach(function (c) { byCode[c.c] = c; });
+
+  /* ================= audio: single element, segment playback ================= */
+  var audio = new Audio();
+  audio.preload = 'auto';
+  var playToken = 0, playQueue = [], playTimer = null, currentRef = null, onPlayDone = null;
+
+  function stopAudio() {
+    playToken++;
+    playQueue = [];
+    currentRef = null;
+    if (playTimer) { clearInterval(playTimer); playTimer = null; }
+    try { audio.pause(); } catch (e) {}
+  }
+  function playRefs(refs, doneCb) {
+    stopAudio();
+    var token = playToken;
+    playQueue = refs.filter(function (r) { return !!r; });
+    onPlayDone = doneCb || null;
+    playNext(token);
+  }
+  function playNext(token) {
+    if (token !== playToken) return;
+    if (!playQueue.length) {
+      currentRef = null;
+      if (playTimer) { clearInterval(playTimer); playTimer = null; }
+      if (onPlayDone) { var cb = onPlayDone; onPlayDone = null; cb(); }
+      return;
+    }
+    var ref = playQueue.shift();
+    currentRef = ref;
+    var url = G.packs[ref[0]];
+    var needLoad = !audio.src || audio.src.indexOf(url) === -1;
+    var begun = false;
+    // Play only after the seek has landed, starting inside the guard
+    // silence before the first syllable. Starting play() while a seek is
+    // still pending can eat the guard (and the first syllable) on iOS,
+    // and the stop timer must not run against the previous position.
+    function begin() {
+      if (begun || token !== playToken) return;
+      begun = true;
+      var p = audio.play();
+      if (p && p.catch) p.catch(function () {
+        setTimeout(function () {
+          if (token !== playToken) return;
+          var p2 = audio.play();
+          if (p2 && p2.catch) p2.catch(function () { playNext(token); });
+        }, 250);
+      });
+      if (playTimer) clearInterval(playTimer);
+      playTimer = setInterval(function () {
+        if (token !== playToken) { clearInterval(playTimer); playTimer = null; return; }
+        if (currentRef === ref && audio.currentTime >= ref[1] && audio.currentTime >= ref[2]) {
+          clearInterval(playTimer); playTimer = null;
+          try { audio.pause(); } catch (e) {}
+          playNext(token);
+        }
+      }, 30);
+    }
+    function doSeek() {
+      if (token !== playToken || begun) return;
+      try { audio.pause(); } catch (e) {}
+      var onSeeked = function () {
+        audio.removeEventListener('seeked', onSeeked);
+        begin();
+      };
+      audio.addEventListener('seeked', onSeeked);
+      try { audio.currentTime = ref[1]; }
+      catch (e) { audio.removeEventListener('seeked', onSeeked); begin(); return; }
+      // Fallback if 'seeked' never fires (e.g. already at that position).
+      setTimeout(function () {
+        audio.removeEventListener('seeked', onSeeked);
+        begin();
+      }, 350);
+    }
+    if (needLoad) {
+      var onCan = function () {
+        audio.removeEventListener('canplay', onCan);
+        doSeek();
+      };
+      audio.addEventListener('canplay', onCan);
+      audio.src = url;
+      audio.load();
+      setTimeout(function () {
+        audio.removeEventListener('canplay', onCan);
+        doSeek();
+      }, 1500);
+    } else {
+      doSeek();
+    }
+  }
+  audio.addEventListener('ended', function () {
+    if (currentRef) { var t = playToken; currentRef = null; playNext(t); }
+  });
+
+  /* ================= geometry prep ================= */
+  function lonLatToVec(lon, lat) {
+    var la = lat * DEG, lo = lon * DEG;
+    return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
+  }
+  countries.forEach(function (c) {
+    c.vecRings = [];
+    var minLon = 999, maxLon = -999, minLat = 999, maxLat = -999;
+    c.polys.forEach(function (rings) {
+      rings.forEach(function (flat) {
+        var vecs = new Float32Array(flat.length / 2 * 3);
+        for (var i = 0; i < flat.length; i += 2) {
+          var lon = flat[i], lat = flat[i + 1];
+          if (lon < minLon) minLon = lon; if (lon > maxLon) maxLon = lon;
+          if (lat < minLat) minLat = lat; if (lat > maxLat) maxLat = lat;
+          var v = lonLatToVec(lon, lat);
+          vecs[i / 2 * 3] = v[0]; vecs[i / 2 * 3 + 1] = v[1]; vecs[i / 2 * 3 + 2] = v[2];
+        }
+        c.vecRings.push(vecs);
+      });
+    });
+    c.bbox = [minLon, minLat, maxLon, maxLat];
+    var center = lonLatToVec(c.lab[0], c.lab[1]);
+    c.capCenter = center;
+    var maxAng = 0;
+    c.vecRings.forEach(function (vecs) {
+      var step = Math.max(1, Math.floor(vecs.length / 3 / 200));
+      for (var i = 0; i < vecs.length; i += 3 * step) {
+        var d = center[0] * vecs[i] + center[1] * vecs[i + 1] + center[2] * vecs[i + 2];
+        var ang = Math.acos(Math.max(-1, Math.min(1, d)));
+        if (ang > maxAng) maxAng = ang;
+      }
+    });
+    c.capRadius = maxAng;
+  });
+  var byAreaAsc = countries.slice().sort(function (a, b) { return a.sz - b.sz; });
+  var byAreaDesc = countries.slice().sort(function (a, b) { return b.sz - a.sz; });
+
+  /* ================= globe ================= */
+  var globeView = document.getElementById('view-globe');
+  var gCanvas = document.getElementById('globe-canvas');
+  var gtx = gCanvas.getContext('2d');
+  var hint = document.getElementById('hint');
+  var rotLon = 112, rotLat = 22, scale = 0, minScale = 0, maxScale = 0;
+  var MAX_ZOOM = 22;
+  var gW = 0, gH = 0, gDpr = 1;
+  var drawnLabels = [];
+  var rafPending = false;
+
+  function resizeGlobe() {
+    gDpr = Math.min(window.devicePixelRatio || 1, 2);
+    gW = globeView.clientWidth; gH = globeView.clientHeight;
+    gCanvas.width = gW * gDpr; gCanvas.height = gH * gDpr;
+    var newMin = Math.min(gW, gH) / 2 * 0.985;
+    if (!scale) scale = newMin;
+    else scale = Math.max(newMin, Math.min(newMin * MAX_ZOOM, scale * newMin / minScale));
+    minScale = newMin; maxScale = newMin * MAX_ZOOM;
+    requestDraw();
+  }
+  function requestDraw() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(function () { rafPending = false; drawGlobe(); });
+  }
+
+  function drawGlobe() {
+    if (!globeView.classList.contains('active')) return;
+    var ctx = gtx;
+    ctx.setTransform(gDpr, 0, 0, gDpr, 0, 0);
+    ctx.clearRect(0, 0, gW, gH);
+    var cx = gW / 2, cy = gH / 2;
+    var grad = ctx.createRadialGradient(cx - scale * 0.35, cy - scale * 0.4, scale * 0.1, cx, cy, scale);
+    grad.addColorStop(0, '#d9f1fc'); grad.addColorStop(0.55, '#a9d8f2'); grad.addColorStop(1, '#6faed6');
+    ctx.beginPath(); ctx.arc(cx, cy, scale, 0, Math.PI * 2);
+    ctx.fillStyle = grad; ctx.fill();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, scale, 0, Math.PI * 2); ctx.clip();
+
+    var cosLon = Math.cos(-rotLon * DEG), sinLon = Math.sin(-rotLon * DEG);
+    var cosLat = Math.cos(rotLat * DEG), sinLat = Math.sin(rotLat * DEG);
+    function rot(x, y, z, out) {
+      var x1 = x * cosLon + z * sinLon;
+      var z1 = -x * sinLon + z * cosLon;
+      out[0] = x1;
+      out[1] = y * cosLat - z1 * sinLat;
+      out[2] = y * sinLat + z1 * cosLat;
+    }
+    var tmp = [0, 0, 0];
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1;
+    var lon, lat, i, p, sx, sy, started;
+    for (lon = -180; lon < 180; lon += 30) {
+      ctx.beginPath(); started = false;
+      for (lat = -90; lat <= 90; lat += 3) {
+        p = lonLatToVec(lon, lat); rot(p[0], p[1], p[2], tmp);
+        if (tmp[2] > 0.01) {
+          sx = cx + tmp[0] * scale; sy = cy - tmp[1] * scale;
+          if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+        } else started = false;
+      }
+      ctx.stroke();
+    }
+    for (lat = -60; lat <= 60; lat += 30) {
+      ctx.beginPath(); started = false;
+      for (lon = -180; lon <= 180; lon += 3) {
+        p = lonLatToVec(lon, lat); rot(p[0], p[1], p[2], tmp);
+        if (tmp[2] > 0.01) {
+          sx = cx + tmp[0] * scale; sy = cy - tmp[1] * scale;
+          if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+        } else started = false;
+      }
+      ctx.stroke();
+    }
+
+    ctx.lineJoin = 'round';
+    countries.forEach(function (c) {
+      rot(c.capCenter[0], c.capCenter[1], c.capCenter[2], tmp);
+      if (c.capRadius < Math.PI / 2 && tmp[2] < -Math.sin(c.capRadius) - 0.02) return;
+      ctx.beginPath();
+      c.vecRings.forEach(function (vecs) {
+        var pts = [];
+        var n = vecs.length / 3;
+        var prev = [0, 0, 0], cur = [0, 0, 0];
+        rot(vecs[(n - 1) * 3], vecs[(n - 1) * 3 + 1], vecs[(n - 1) * 3 + 2], prev);
+        for (i = 0; i < n; i++) {
+          rot(vecs[i * 3], vecs[i * 3 + 1], vecs[i * 3 + 2], cur);
+          var curIn = cur[2] >= 0, prevIn = prev[2] >= 0;
+          if (curIn !== prevIn) {
+            var t = prev[2] / (prev[2] - cur[2]);
+            pts.push([prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t, 0]);
+          }
+          if (curIn) pts.push([cur[0], cur[1], cur[2]]);
+          prev = [cur[0], cur[1], cur[2]];
+        }
+        if (pts.length < 2) return;
+        for (i = 0; i < pts.length; i++) {
+          var a = pts[i], b = pts[(i + 1) % pts.length];
+          var ax = cx + a[0] * scale, ay = cy - a[1] * scale;
+          if (i === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+          if (Math.abs(a[2]) < 0.001 && Math.abs(b[2]) < 0.001) {
+            var angA = Math.atan2(a[1], a[0]), angB = Math.atan2(b[1], b[0]);
+            var diff = angB - angA;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) > 0.04) {
+              var steps = Math.ceil(Math.abs(diff) / 0.04);
+              for (var s = 1; s < steps; s++) {
+                var ang = angA + diff * s / steps;
+                ctx.lineTo(cx + Math.cos(ang) * scale, cy - Math.sin(ang) * scale);
+              }
+            }
+          }
+        }
+        ctx.closePath();
+      });
+      ctx.fillStyle = G.palette[c.col];
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(70,90,110,0.55)';
+      ctx.lineWidth = Math.max(0.6, Math.min(1.4, scale / 400));
+      ctx.stroke();
+    });
+
+    drawnLabels = [];
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var zoomRatio = minScale ? scale / minScale : 1;
+    var labelCands = [];
+    countries.forEach(function (c) {
+      var fontPx = Math.sqrt(c.sz) * scale / 200;
+      if (fontPx < 10.5) return;
+      fontPx = Math.min(fontPx, 25);
+      var v = lonLatToVec(c.lab[0], c.lab[1]);
+      rot(v[0], v[1], v[2], tmp);
+      if (tmp[2] < 0.36) return;
+      var lx = cx + tmp[0] * scale, ly = cy - tmp[1] * scale;
+      if (lx < -30 || lx > gW + 30 || ly < -30 || ly > gH + 30) return;
+      ctx.font = '800 ' + fontPx + 'px "PingFang TC","Microsoft JhengHei",sans-serif';
+      var w = ctx.measureText(c.zh).width;
+      var rect = { code: c.c, x: lx - w / 2 - 3, y: ly - fontPx / 2 - 2, w: w + 6, h: fontPx + 4 };
+      // hide label if any corner falls outside the globe disc (would be clipped)
+      var corners = [[rect.x, rect.y], [rect.x + rect.w, rect.y], [rect.x, rect.y + rect.h], [rect.x + rect.w, rect.y + rect.h]];
+      for (var ci = 0; ci < 4; ci++) {
+        var cdx = corners[ci][0] - cx, cdy = corners[ci][1] - cy;
+        if (cdx * cdx + cdy * cdy > (scale - 3) * (scale - 3)) return;
+      }
+      labelCands.push({
+        c: c, x: lx, y: ly, fontPx: fontPx, rect: rect,
+        distC: Math.hypot(lx - cx, ly - cy)
+      });
+    });
+    if (zoomRatio >= 2.2) {
+      // Zoomed in: labels nearest the centre of the screen win, so a small
+      // country the user has centred (e.g. Armenia) is not blocked by the
+      // label of a large neighbour.
+      labelCands.sort(function (a, b) { return a.distC - b.distC; });
+    } else {
+      labelCands.sort(function (a, b) { return b.c.sz - a.c.sz; });
+    }
+    labelCands.forEach(function (cand) {
+      var rect = cand.rect;
+      for (var k = 0; k < drawnLabels.length; k++) {
+        var r = drawnLabels[k];
+        if (rect.x < r.x + r.w && rect.x + rect.w > r.x && rect.y < r.y + r.h && rect.y + rect.h > r.y) return;
+      }
+      drawnLabels.push(rect);
+      ctx.font = '800 ' + cand.fontPx + 'px "PingFang TC","Microsoft JhengHei",sans-serif';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.strokeText(cand.c.zh, cand.x, cand.y);
+      ctx.fillStyle = '#17334d';
+      ctx.fillText(cand.c.zh, cand.x, cand.y);
+    });
+
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, scale, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(47,111,159,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+
+  var pointers = {};
+  var dragMoved = 0, lastX = 0, lastY = 0, downTime = 0, downX = 0, downY = 0;
+  var pinchDist = 0, velLon = 0, velLat = 0, inertiaTimer = null, lastMoveTime = 0;
+  var sinceReanchor = 9999; // movement after a pinch; small tail moves get no inertia
+  var hintHidden = false;
+  function hideHint() {
+    if (!hintHidden) { hintHidden = true; hint.style.opacity = '0'; }
+  }
+  function clampRot() {
+    rotLat = Math.max(-82, Math.min(82, rotLat));
+    while (rotLon > 180) rotLon -= 360;
+    while (rotLon < -180) rotLon += 360;
+  }
+  function stopInertia() {
+    velLon = 0; velLat = 0;
+    if (inertiaTimer) { cancelAnimationFrame(inertiaTimer); inertiaTimer = null; }
+  }
+  // After any change in the number of fingers, re-anchor the gesture on the
+  // fingers that remain, at their current positions. Without this, the
+  // first move after one finger lifts from a pinch is measured from the
+  // stale pre-pinch touch point and the globe jumps/rotates away.
+  function reanchorGesture() {
+    var ids = Object.keys(pointers);
+    stopInertia();
+    sinceReanchor = 0;
+    dragMoved = 999; // a pinch (or its tail) is never a tap
+    if (ids.length === 1) {
+      var p = pointers[ids[0]];
+      lastX = p.x; lastY = p.y;
+      downX = p.x; downY = p.y; downTime = Date.now();
+      pinchDist = 0;
+    } else if (ids.length >= 2) {
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    } else {
+      pinchDist = 0;
+    }
+  }
+  gCanvas.addEventListener('pointerdown', function (e) {
+    if (e.cancelable) e.preventDefault();
+    try { gCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+    var isFirst = Object.keys(pointers).length === 0;
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (isFirst) {
+      dragMoved = 0; lastX = e.clientX; lastY = e.clientY;
+      downX = e.clientX; downY = e.clientY; downTime = Date.now();
+      lastMoveTime = downTime;
+      sinceReanchor = 9999;
+      pinchDist = 0;
+      stopInertia();
+    } else {
+      reanchorGesture();
+    }
+  });
+  gCanvas.addEventListener('pointermove', function (e) {
+    if (!pointers[e.pointerId]) return;
+    if (e.cancelable) e.preventDefault();
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(pointers);
+    if (ids.length >= 2) {
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      var d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchDist > 0 && d > 0) {
+        scale = Math.max(minScale, Math.min(maxScale, scale * d / pinchDist));
+        hideHint(); requestDraw();
+      }
+      pinchDist = d;
+      velLon = 0; velLat = 0;
+      return;
+    }
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    lastMoveTime = Date.now();
+    dragMoved += Math.abs(dx) + Math.abs(dy);
+    sinceReanchor += Math.abs(dx) + Math.abs(dy);
+    if (dragMoved > 6) hideHint();
+    var k = (180 / Math.PI) / scale;
+    rotLon -= dx * k;
+    rotLat += dy * k;
+    velLon = -dx * k; velLat = dy * k;
+    clampRot(); requestDraw();
+  });
+  function endPointer(e, cancelled) {
+    if (!pointers[e.pointerId]) return;
+    delete pointers[e.pointerId];
+    if (Object.keys(pointers).length > 0) {
+      // One finger lifted (or was cancelled) while others remain: keep the
+      // globe exactly where it is and let the remaining finger continue
+      // dragging from its current position. No tap, no inertia, no jump.
+      reanchorGesture();
+      return;
+    }
+    pinchDist = 0;
+    if (cancelled) { stopInertia(); return; }
+    var dt = Date.now() - downTime;
+    var dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+    if (dragMoved < 9 && dist < 9 && dt < 450) {
+      stopInertia();
+      tapGlobe(e.clientX, e.clientY);
+      return;
+    }
+    // Inertia only from a flick that is still moving at lift-off; a finger
+    // that paused before lifting must not set the globe spinning.
+    if (Date.now() - lastMoveTime > 90 || sinceReanchor < 40) { stopInertia(); return; }
+    if (Math.abs(velLon) > 0.05 || Math.abs(velLat) > 0.05) {
+      var step = function () {
+        velLon *= 0.94; velLat *= 0.94;
+        rotLon += velLon; rotLat += velLat; clampRot(); requestDraw();
+        if (Math.abs(velLon) > 0.02 || Math.abs(velLat) > 0.02) inertiaTimer = requestAnimationFrame(step);
+        else inertiaTimer = null;
+      };
+      inertiaTimer = requestAnimationFrame(step);
+    }
+  }
+  gCanvas.addEventListener('pointerup', function (e) { endPointer(e, false); });
+  gCanvas.addEventListener('pointercancel', function (e) { endPointer(e, true); });
+  // Old iPad Safari: stop its own pinch-zoom gesture from fighting ours.
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (type) {
+    gCanvas.addEventListener(type, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  gCanvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    scale = Math.max(minScale, Math.min(maxScale, scale * f));
+    hideHint(); requestDraw();
+  }, { passive: false });
+
+  document.getElementById('zoom-in').addEventListener('click', function () {
+    scale = Math.min(maxScale, scale * 1.45); hideHint(); requestDraw();
+  });
+  document.getElementById('zoom-out').addEventListener('click', function () {
+    scale = Math.max(minScale, scale / 1.45); hideHint(); requestDraw();
+  });
+  document.getElementById('zoom-reset').addEventListener('click', function () {
+    scale = minScale; rotLon = 112; rotLat = 22; requestDraw();
+  });
+
+  function pointInRing(lon, lat, flat) {
+    var inside = false;
+    for (var i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
+      var xi = flat[i], yi = flat[i + 1], xj = flat[j], yj = flat[j + 1];
+      if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function countryAt(lon, lat) {
+    for (var idx = 0; idx < byAreaAsc.length; idx++) {
+      var c = byAreaAsc[idx];
+      var bb = c.bbox;
+      var lonVariants = [lon, lon + 360, lon - 360];
+      var hit = false;
+      for (var vi = 0; vi < 3 && !hit; vi++) {
+        var L = lonVariants[vi];
+        if (L < bb[0] - 0.5 || L > bb[2] + 0.5 || lat < bb[1] - 0.5 || lat > bb[3] + 0.5) continue;
+        for (var pi = 0; pi < c.polys.length && !hit; pi++) {
+          var rings = c.polys[pi];
+          if (!pointInRing(L, lat, rings[0])) continue;
+          var inHole = false;
+          for (var hi = 1; hi < rings.length; hi++) if (pointInRing(L, lat, rings[hi])) { inHole = true; break; }
+          if (!inHole) hit = true;
+        }
+      }
+      if (hit) return c;
+    }
+    return null;
+  }
+  function tapGlobe(clientX, clientY) {
+    var rect = gCanvas.getBoundingClientRect();
+    var x = clientX - rect.left, y = clientY - rect.top;
+    for (var i = 0; i < drawnLabels.length; i++) {
+      var r = drawnLabels[i];
+      if (x >= r.x - 6 && x <= r.x + r.w + 6 && y >= r.y - 6 && y <= r.y + r.h + 6) {
+        openCountry(byCode[r.code]);
+        return;
+      }
+    }
+    var cx = gW / 2, cy = gH / 2;
+    var dx = (x - cx) / scale, dy = (cy - y) / scale;
+    var r2 = dx * dx + dy * dy;
+    if (r2 > 1) return;
+    var z = Math.sqrt(1 - r2);
+    var cosLat = Math.cos(rotLat * DEG), sinLat = Math.sin(rotLat * DEG);
+    var yv = dy * cosLat + z * sinLat;
+    var zv = -dy * sinLat + z * cosLat;
+    var lat = Math.asin(Math.max(-1, Math.min(1, yv))) / DEG;
+    var lon = rotLon + Math.atan2(dx, zv) / DEG;
+    while (lon > 180) lon -= 360;
+    while (lon < -180) lon += 360;
+    var c = countryAt(lon, lat);
+    if (c) { openCountry(c); return; }
+    // Zoomed in, a small country is still hard to hit exactly: accept a tap
+    // near its label point and open the nearest one.
+    if (minScale && scale / minScale >= 2) {
+      var cosLon = Math.cos(-rotLon * DEG), sinLon = Math.sin(-rotLon * DEG);
+      var cosLat2 = Math.cos(rotLat * DEG), sinLat2 = Math.sin(rotLat * DEG);
+      var best = null, bestD = 36;
+      countries.forEach(function (o) {
+        var v = lonLatToVec(o.lab[0], o.lab[1]);
+        var x1 = v[0] * cosLon + v[2] * sinLon;
+        var z1 = -v[0] * sinLon + v[2] * cosLon;
+        var y2 = v[1] * cosLat2 - z1 * sinLat2;
+        var z2 = v[1] * sinLat2 + z1 * cosLat2;
+        if (z2 < 0.5) return;
+        var px = cx + x1 * scale, py = cy - y2 * scale;
+        var d = Math.hypot(px - x, py - y);
+        if (d < bestD) { bestD = d; best = o; }
+      });
+      if (best) openCountry(best);
+    }
+  }
+
+  /* ================= views ================= */
+  var countryView = document.getElementById('view-country');
+  var infoView = document.getElementById('view-info');
+  var galleryView = document.getElementById('view-gallery');
+  var challengeView = document.getElementById('view-challenge');
+  var current = null;
+  var returnTo = null;
+  function show(view) {
+    [globeView, countryView, infoView, galleryView, challengeView].forEach(function (v) { v.classList.toggle('active', v === view); });
+    if (view === globeView) resizeGlobe();
+  }
+  function setFlag(el, code, h) {
+    var idx = G.flagIndex[code];
+    if (!idx) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    var s = h / idx[3];
+    el.style.width = Math.round(idx[2] * s) + 'px';
+    el.style.height = h + 'px';
+    el.style.backgroundImage = 'url(' + G.flagSheet + ')';
+    el.style.backgroundSize = (G.flagSheetSize[0] * s) + 'px ' + (G.flagSheetSize[1] * s) + 'px';
+    el.style.backgroundPosition = (-idx[0] * s) + 'px ' + (-idx[1] * s) + 'px';
+  }
+
+  function openCountry(c, from) {
+    current = c;
+    returnTo = from || globeView;
+    document.getElementById('country-back').textContent =
+      returnTo === galleryView ? '← 國旗圖鑑' : '← 世界地圖';
+    hideHint();
+    document.getElementById('country-zh').textContent = c.zh;
+    document.getElementById('country-en').textContent = c.en;
+    setFlag(document.getElementById('country-flag'), c.c, 44);
+    show(countryView);
+    drawCountryMap();
+    playRefs([c.aZh, c.aEn]);
+  }
+  document.getElementById('country-back').addEventListener('click', function () {
+    stopAudio(); show(returnTo || globeView);
+  });
+  document.getElementById('country-speak').addEventListener('click', function () {
+    if (current) playRefs([current.aZh, current.aEn]);
+  });
+  document.getElementById('country-info').addEventListener('click', function () {
+    if (!current) return;
+    stopAudio();
+    fillInfo(current);
+    show(infoView);
+  });
+  document.getElementById('info-back').addEventListener('click', function () {
+    show(countryView);
+    drawCountryMap();
+  });
+
+  /* ================= country map ================= */
+  var mapWrap = document.getElementById('map-wrap');
+  var mapCanvas = document.getElementById('map-canvas');
+  var labelsBox = document.getElementById('city-labels');
+
+  function makeTransform(fit, wrap, W, H, pad) {
+    var minLon = fit[0], minLat = fit[1], maxLon = fit[2], maxLat = fit[3];
+    var midLat = (minLat + maxLat) / 2;
+    var kx = Math.cos(Math.max(-75, Math.min(75, midLat)) * DEG);
+    if (kx < 0.25) kx = 0.25;
+    var spanX = (maxLon - minLon) * kx, spanY = maxLat - minLat;
+    if (spanX < 0.6) { var grow = (0.6 - spanX) / kx / 2; minLon -= grow; maxLon += grow; spanX = 0.6; }
+    if (spanY < 0.6) { minLat -= (0.6 - spanY) / 2; maxLat += (0.6 - spanY) / 2; spanY = 0.6; }
+    var s = Math.min((W - pad * 2) / spanX, (H - pad * 2) / spanY);
+    var ox = W / 2 - (minLon + maxLon) / 2 * kx * s;
+    var oy = H / 2 + (minLat + maxLat) / 2 * s;
+    return {
+      project: function (lon, lat) {
+        var L = lon;
+        if (wrap && L < 0) L += 360;
+        return [ox + L * kx * s, oy - lat * s];
+      }
+    };
+  }
+
+  function drawCountryMap() {
+    if (!current) return;
+    var c = current;
+    var W = mapWrap.clientWidth, H = mapWrap.clientHeight;
+    if (!W || !H) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    mapCanvas.width = W * dpr; mapCanvas.height = H * dpr;
+    var ctx = mapCanvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    var isUSA = c.c === 'USA';
+    var pad = Math.min(W, H) < 500 ? 30 : 44;
+    var mainT = makeTransform(c.fit, c.wrap, W, H, pad);
+    var transforms = [{ t: mainT, clip: null }];
+    var insetBoxes = [];
+    if (isUSA) {
+      var bw = Math.min(W * 0.34, 230), bh = bw * 0.62;
+      var boxes = [
+        { fit: [-170, 51, -129, 72], x: 10, y: H - bh - 10, w: bw, h: bh, name: '阿拉斯加' },
+        { fit: [-161.5, 18.4, -154.5, 22.6], x: 18 + bw, y: H - bh - 10, w: bw * 0.62, h: bh, name: '夏威夷' }
+      ];
+      boxes.forEach(function (b) {
+        var inner = makeTransform(b.fit, 0, b.w, b.h, 8);
+        var wrapped = {
+          project: function (lon, lat) {
+            var p = inner.project(lon, lat);
+            return [p[0] + b.x, p[1] + b.y];
+          }
+        };
+        transforms.push({ t: wrapped, clip: b });
+        insetBoxes.push(b);
+      });
+    }
+
+    function drawCountryShape(country, t, fill, stroke, lw) {
+      ctx.beginPath();
+      country.polys.forEach(function (rings) {
+        rings.forEach(function (flat) {
+          for (var i = 0; i < flat.length; i += 2) {
+            var p = t.project(flat[i], flat[i + 1]);
+            if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+          }
+          ctx.closePath();
+        });
+      });
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.stroke(); }
+    }
+
+    countries.forEach(function (o) {
+      if (o === c) return;
+      var bb = o.bbox, fit = c.fit;
+      var oMin = bb[0], oMax = bb[2];
+      if (c.wrap) { if (oMin < 0) oMin += 360; if (oMax < 0) oMax += 360; }
+      if (oMax < fit[0] - 4 || oMin > fit[2] + 4 || bb[3] < fit[1] - 4 || bb[1] > fit[3] + 4) return;
+      drawCountryShape(o, mainT, 'rgba(232,226,212,0.85)', 'rgba(140,150,160,0.5)', 0.8);
+    });
+    transforms.forEach(function (tr) {
+      ctx.save();
+      if (tr.clip) {
+        ctx.beginPath(); ctx.rect(tr.clip.x, tr.clip.y, tr.clip.w, tr.clip.h); ctx.clip();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.fillRect(tr.clip.x, tr.clip.y, tr.clip.w, tr.clip.h);
+      }
+      drawCountryShape(c, tr.t, G.palette[c.col], 'rgba(60,80,100,0.75)', 1.6);
+      ctx.restore();
+      if (tr.clip) {
+        ctx.strokeStyle = 'rgba(47,111,159,0.6)'; ctx.lineWidth = 1.2;
+        ctx.strokeRect(tr.clip.x, tr.clip.y, tr.clip.w, tr.clip.h);
+        ctx.font = '700 13px "PingFang TC","Microsoft JhengHei",sans-serif';
+        ctx.fillStyle = '#33506b'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillText(tr.clip.name, tr.clip.x + 6, tr.clip.y + 4);
+      }
+    });
+
+    var places = [];
+    if (c.cap) places.push({ data: c.cap, capital: true });
+    c.cities.forEach(function (city) { places.push({ data: city, capital: false }); });
+
+    function placeXY(place) {
+      var lon = place.data.lon, lat = place.data.lat;
+      if (isUSA) {
+        for (var i = 0; i < insetBoxes.length; i++) {
+          var f = insetBoxes[i].fit;
+          if (lon >= f[0] && lon <= f[2] && lat >= f[1] && lat <= f[3]) {
+            return transforms[i + 1].t.project(lon, lat);
+          }
+        }
+      }
+      return mainT.project(lon, lat);
+    }
+    places.forEach(function (p) { p.xy = placeXY(p); });
+
+    places.forEach(function (p) {
+      ctx.beginPath();
+      ctx.arc(p.xy[0], p.xy[1], p.capital ? 7 : 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = p.capital ? '#d64541' : '#2f6f9f';
+      ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+      if (p.capital) {
+        ctx.beginPath();
+        ctx.arc(p.xy[0], p.xy[1], 11, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(214,69,65,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+      }
+    });
+
+    labelsBox.innerHTML = '';
+    var measure = document.createElement('canvas').getContext('2d');
+    var small = Math.min(W, H) < 560;
+    var zhPx = small ? 15 : 17, enPx = small ? 11 : 12;
+    var placed = [];
+    places.forEach(function (p) {
+      measure.font = '800 ' + zhPx + 'px "PingFang TC","Microsoft JhengHei",sans-serif';
+      var wz = measure.measureText(p.data.zh).width;
+      measure.font = '600 ' + enPx + 'px "PingFang TC","Microsoft JhengHei",sans-serif';
+      var we = measure.measureText(p.data.en).width;
+      p.lw = Math.max(wz, we) + 18;
+      p.lh = zhPx + enPx + 12;
+    });
+    var dirs = [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]];
+    places.forEach(function (p) {
+      var best = null, bestScore = Infinity;
+      dirs.forEach(function (d, di) {
+        var x, y;
+        if (d[0] !== 0 && d[1] !== 0) {
+          x = p.xy[0] + d[0] * (p.lw / 2 + 8);
+          y = p.xy[1] + d[1] * (p.lh / 2 + 8);
+        } else {
+          x = p.xy[0] + d[0] * (p.lw / 2 + 12);
+          y = p.xy[1] + d[1] * (p.lh / 2 + 11);
+        }
+        var rect = { x: x - p.lw / 2, y: y - p.lh / 2, w: p.lw, h: p.lh };
+        var score = di * 60;
+        if (rect.x < 2) score += (2 - rect.x) * 40;
+        if (rect.y < 2) score += (2 - rect.y) * 40;
+        if (rect.x + rect.w > W - 2) score += (rect.x + rect.w - W + 2) * 40;
+        if (rect.y + rect.h > H - 2) score += (rect.y + rect.h - H + 2) * 40;
+        placed.forEach(function (r) {
+          var ox = Math.min(rect.x + rect.w, r.x + r.w) - Math.max(rect.x, r.x);
+          var oy = Math.min(rect.y + rect.h, r.y + r.h) - Math.max(rect.y, r.y);
+          if (ox > 0 && oy > 0) score += ox * oy * 10;
+        });
+        places.forEach(function (o) {
+          if (o === p) return;
+          if (o.xy[0] > rect.x - 4 && o.xy[0] < rect.x + rect.w + 4 &&
+              o.xy[1] > rect.y - 4 && o.xy[1] < rect.y + rect.h + 4) score += 900;
+        });
+        if (score < bestScore) { bestScore = score; best = { x: x, y: y, rect: rect }; }
+      });
+      // clamp inside the map so no label is cut off at the edge
+      best.x = Math.max(p.lw / 2 + 2, Math.min(W - p.lw / 2 - 2, best.x));
+      best.y = Math.max(p.lh / 2 + 2, Math.min(H - p.lh / 2 - 2, best.y));
+      best.rect = { x: best.x - p.lw / 2, y: best.y - p.lh / 2, w: p.lw, h: p.lh };
+      placed.push(best.rect);
+      var btn = document.createElement('button');
+      btn.className = 'city-label' + (p.capital ? ' capital' : '');
+      btn.style.left = best.x + 'px';
+      btn.style.top = best.y + 'px';
+      btn.innerHTML = '<span class="zh"></span><span class="en"></span>';
+      btn.children[0].style.fontSize = zhPx + 'px';
+      btn.children[1].style.fontSize = enPx + 'px';
+      btn.children[0].textContent = p.data.zh;
+      btn.children[1].textContent = p.data.en;
+      btn.addEventListener('click', function () {
+        var all = labelsBox.querySelectorAll('.city-label');
+        for (var i = 0; i < all.length; i++) all[i].classList.remove('playing');
+        btn.classList.add('playing');
+        playRefs([p.data.aZh, p.data.aEn], function () { btn.classList.remove('playing'); });
+      });
+      labelsBox.appendChild(btn);
+    });
+  }
+
+  /* ================= info page ================= */
+  function fmtArea(a) {
+    if (!a) return '—';
+    if (a >= 10000) return (a / 10000).toFixed(a >= 100000 ? 0 : 1).replace(/\.0$/, '') + ' 萬平方公里';
+    return a.toLocaleString('en-US') + ' 平方公里';
+  }
+  function fmtPop(p) {
+    if (p === null || p === undefined) return '—';
+    if (p === 0) return '無常住人口';
+    if (p >= 100000000) return (p / 100000000).toFixed(2).replace(/0$/, '') + ' 億人';
+    if (p >= 10000) return Math.round(p / 10000).toLocaleString('en-US') + ' 萬人';
+    return p.toLocaleString('en-US') + ' 人';
+  }
+  var PLUG_SVG = {
+    A: '<rect x="17" y="14" width="5" height="16" rx="1"/><rect x="32" y="14" width="5" height="16" rx="1"/>',
+    B: '<rect x="17" y="11" width="5" height="14" rx="1"/><rect x="32" y="11" width="5" height="14" rx="1"/><circle cx="27" cy="38" r="3.6"/>',
+    C: '<circle cx="19" cy="27" r="4"/><circle cx="35" cy="27" r="4"/>',
+    D: '<circle cx="27" cy="16" r="4.6"/><circle cx="17" cy="36" r="4"/><circle cx="37" cy="36" r="4"/>',
+    E: '<circle cx="19" cy="29" r="4"/><circle cx="35" cy="29" r="4"/><circle cx="27" cy="15" r="3.4" fill="none" stroke-width="3"/>',
+    F: '<circle cx="19" cy="27" r="4"/><circle cx="35" cy="27" r="4"/><path d="M8 20v14M46 20v14" stroke-width="4" fill="none"/>',
+    G: '<rect x="24.5" y="9" width="5" height="14" rx="1"/><rect x="13" y="32" width="13" height="5" rx="1"/><rect x="28" y="32" width="13" height="5" rx="1"/>',
+    H: '<path d="M27 12v13M16 40l8-11M38 40l-8-11" stroke-width="4.4" fill="none" stroke-linecap="round"/>',
+    I: '<path d="M15 14l7 11M39 14l-7 11" stroke-width="4.6" fill="none" stroke-linecap="round"/><rect x="24.6" y="31" width="4.8" height="13" rx="1"/>',
+    J: '<circle cx="17" cy="21" r="3.8"/><circle cx="37" cy="21" r="3.8"/><circle cx="27" cy="37" r="3.8"/>',
+    K: '<circle cx="19" cy="24" r="4"/><circle cx="35" cy="24" r="4"/><path d="M21 40a6 6 0 0 1 12 0z"/>',
+    L: '<circle cx="14" cy="27" r="3.8"/><circle cx="27" cy="27" r="3.8"/><circle cx="40" cy="27" r="3.8"/>',
+    M: '<circle cx="27" cy="15" r="5"/><circle cx="16" cy="37" r="4.4"/><circle cx="38" cy="37" r="4.4"/>',
+    N: '<circle cx="18" cy="20" r="3.8"/><circle cx="36" cy="20" r="3.8"/><circle cx="27" cy="38" r="3.8"/>',
+    O: '<circle cx="17" cy="19" r="3.8"/><circle cx="37" cy="19" r="3.8"/><circle cx="27" cy="38" r="3.8"/>'
+  };
+  function plugIcon(type) {
+    return '<div class="plug-item"><svg viewBox="0 0 54 54">' +
+      '<rect x="3" y="3" width="48" height="48" rx="11" fill="#fdf6ec" stroke="#c9a86a" stroke-width="2.4"/>' +
+      '<g fill="#5a4632" stroke="#5a4632">' + (PLUG_SVG[type] || '') + '</g></svg>' +
+      '<div class="plug-name">' + type + ' 型</div></div>';
+  }
+  function fillInfo(c) {
+    document.getElementById('info-zh').textContent = c.zh + '簡介';
+    document.getElementById('info-en').textContent = c.en;
+    setFlag(document.getElementById('info-flag'), c.c, 44);
+    var info = c.info;
+    var rows = [];
+    rows.push(['面積', fmtArea(info.area) + (info.areaRank ? ' <small>（世界第 ' + info.areaRank + ' 名）</small>' : '')]);
+    rows.push(['人口', fmtPop(info.pop) + (info.popRank ? ' <small>（世界第 ' + info.popRank + ' 名）</small>' : '')]);
+    rows.push(['主要語言', info.lang]);
+    rows.push(['貨幣', info.curr]);
+    rows.push(['行車方向', info.drive === '—' ? '—' : '靠' + info.drive + '行駛']);
+    var plugHtml = info.plug
+      ? '<div class="plug-icons">' + info.plug.split('').map(plugIcon).join('') + '</div>'
+      : '—';
+    rows.push(['插座型式', plugHtml]);
+    rows.push(['長度單位', info.units[0]]);
+    rows.push(['重量單位', info.units[1]]);
+    rows.push(['溫度單位', info.units[2]]);
+    document.getElementById('info-card').innerHTML = rows.map(function (r) {
+      return '<div class="info-row"><div class="info-key">' + r[0] + '</div><div class="info-val">' + r[1] + '</div></div>';
+    }).join('');
+  }
+
+  /* ================= flag gallery ================= */
+  var galleryMode = 'region';
+  var galleryBuilt = { region: false, color: false };
+  var selectedFlag = null;
+  var REGION_ORDER = ['亞洲', '歐洲', '非洲', '北美洲', '南美洲', '大洋洲', '南極洲'];
+  var CAT_COLORS = ['#d64541', '#e8833a', '#e9c46a', '#4d9e57', '#3a7bd5', '#8e6cc8', '#f4f6f8', '#333a42'];
+
+  function flagDiv(code, h) {
+    var idx = G.flagIndex[code];
+    var div = document.createElement('div');
+    div.className = 'flag-box';
+    if (!idx) return div;
+    var s = h / idx[3];
+    div.style.width = Math.round(idx[2] * s) + 'px';
+    div.style.height = h + 'px';
+    div.style.backgroundImage = 'url(' + G.flagSheet + ')';
+    div.style.backgroundSize = (G.flagSheetSize[0] * s) + 'px ' + (G.flagSheetSize[1] * s) + 'px';
+    div.style.backgroundPosition = (-idx[0] * s) + 'px ' + (-idx[1] * s) + 'px';
+    return div;
+  }
+  function sortByZh(list) {
+    return list.slice().sort(function (a, b) {
+      var r = a.zh.localeCompare(b.zh, 'zh-Hant');
+      return r !== 0 ? r : (a.c < b.c ? -1 : 1);
+    });
+  }
+  function buildGallery() {
+    var body = document.getElementById('gallery-body');
+    body.innerHTML = '';
+    var sections = [];
+    if (galleryMode === 'region') {
+      REGION_ORDER.forEach(function (region) {
+        var list = sortByZh(countries.filter(function (c) { return c.region === region; }));
+        if (list.length) sections.push({ title: region, dot: null, list: list });
+      });
+    } else {
+      G.flagCats.forEach(function (cat, i) {
+        var list = countries.filter(function (c) { return c.fc === i; });
+        list.sort(function (a, b) {
+          var ra = REGION_ORDER.indexOf(a.region), rb = REGION_ORDER.indexOf(b.region);
+          if (ra !== rb) return ra - rb;
+          var r = a.zh.localeCompare(b.zh, 'zh-Hant');
+          return r !== 0 ? r : (a.c < b.c ? -1 : 1);
+        });
+        if (list.length) sections.push({ title: cat, dot: CAT_COLORS[i], list: list });
+      });
+    }
+    sections.forEach(function (sec) {
+      var title = document.createElement('div');
+      title.className = 'gallery-section-title';
+      if (sec.dot) {
+        var dot = document.createElement('span');
+        dot.className = 'dot'; dot.style.background = sec.dot;
+        title.appendChild(dot);
+      }
+      var t = document.createElement('span');
+      t.textContent = sec.title;
+      title.appendChild(t);
+      var count = document.createElement('span');
+      count.className = 'count';
+      count.textContent = sec.list.length + ' 面';
+      title.appendChild(count);
+      body.appendChild(title);
+      var grid = document.createElement('div');
+      grid.className = 'gallery-grid';
+      sec.list.forEach(function (c) {
+        var cell = document.createElement('button');
+        cell.className = 'flag-cell' + (selectedFlag === c ? ' selected' : '');
+        cell.setAttribute('data-code', c.c);
+        var holder = document.createElement('div');
+        holder.className = 'flag-holder';
+        holder.appendChild(flagDiv(c.c, 46));
+        cell.appendChild(holder);
+        var zh = document.createElement('div');
+        zh.className = 'cell-zh' + (c.zh.length > 8 ? ' xlong' : c.zh.length > 6 ? ' long' : '');
+        zh.textContent = c.zh;
+        cell.appendChild(zh);
+        var en = document.createElement('div');
+        en.className = 'cell-en' + (c.en.length > 24 ? ' xlong' : c.en.length > 16 ? ' long' : '');
+        en.textContent = c.en;
+        cell.appendChild(en);
+        cell.addEventListener('click', function () { selectFlag(c, cell); });
+        grid.appendChild(cell);
+      });
+      body.appendChild(grid);
+    });
+    galleryBuilt[galleryMode] = true;
+  }
+  function selectFlag(c, cell) {
+    selectedFlag = c;
+    var cells = document.querySelectorAll('.flag-cell.selected');
+    for (var i = 0; i < cells.length; i++) cells[i].classList.remove('selected');
+    if (cell) cell.classList.add('selected');
+    setFlag(document.getElementById('detail-flag'), c.c, 64);
+    document.getElementById('detail-zh').textContent = c.zh;
+    document.getElementById('detail-en').textContent = c.en;
+    var capEl = document.getElementById('detail-cap');
+    if (c.cap) {
+      capEl.innerHTML = '首都：<b></b> <span></span>';
+      capEl.children[0].textContent = c.cap.zh;
+      capEl.children[1].textContent = c.cap.en;
+    } else {
+      capEl.textContent = '沒有首都';
+    }
+    document.getElementById('detail-go').disabled = false;
+    playRefs([c.aZh, c.aEn]);
+  }
+  document.getElementById('gallery-btn').addEventListener('click', function () {
+    stopAudio();
+    hideHint();
+    show(galleryView);
+    if (!galleryBuilt[galleryMode]) buildGallery();
+  });
+  document.getElementById('gallery-back').addEventListener('click', function () {
+    stopAudio(); show(globeView);
+  });
+  document.getElementById('toggle-region').addEventListener('click', function () {
+    if (galleryMode === 'region') return;
+    galleryMode = 'region';
+    this.classList.add('active');
+    document.getElementById('toggle-color').classList.remove('active');
+    buildGallery();
+    document.getElementById('gallery-scroll').scrollTop = 0;
+  });
+  document.getElementById('toggle-color').addEventListener('click', function () {
+    if (galleryMode === 'color') return;
+    galleryMode = 'color';
+    this.classList.add('active');
+    document.getElementById('toggle-region').classList.remove('active');
+    buildGallery();
+    document.getElementById('gallery-scroll').scrollTop = 0;
+  });
+  document.getElementById('detail-go').addEventListener('click', function () {
+    if (selectedFlag) openCountry(selectedFlag, galleryView);
+  });
+
+  /* ================= challenges ================= */
+  var chalType = 'flag', chalMode = 0, chalStreak = 0;
+  var chalAnswer = null, chalAttempted = false, chalSolved = false, chalLastCode = null;
+  var CHAL_MODES = {
+    flag: { title: '猜國旗', sub: 'Guess the Flag', modes: ['看國旗猜國家', '看國家猜國旗'] },
+    cap: { title: '猜首都', sub: 'Guess the Capital', modes: ['看國家猜首都', '看首都猜國家'] }
+  };
+  // Flag designs too alike to tell apart in one question.
+  var SIMILAR_FLAGS = [
+    ['TCD', 'ROU', 'MDA', 'AND'], ['IDN', 'MCO', 'POL', 'SGP'],
+    ['NLD', 'LUX', 'PRY'], ['IRL', 'CIV'], ['MLI', 'GIN', 'SEN', 'CMR'],
+    ['AUS', 'NZL', 'FJI', 'TUV', 'GBR', 'HMD', 'SGS', 'IOT', 'FLK', 'MSR', 'AIA', 'CYM', 'TCA', 'VGB', 'BMU', 'SHN', 'CCK', 'NFK', 'PCN'],
+    ['NOR', 'ISL'], ['CUB', 'PRI'], ['USA', 'MYS', 'LBR'],
+    ['COL', 'ECU', 'VEN'], ['ITA', 'MEX'], ['HUN', 'IRN', 'TJK'],
+    ['ARG', 'NIC', 'SLV', 'HND', 'GTM'], ['JPN', 'PLW', 'BGD'],
+    ['CAN', 'PER', 'LBN'], ['AUT', 'LVA'], ['THA', 'CRI'],
+    ['GRC', 'URY'], ['ESP', 'AND'], ['FRA', 'BEL', 'ITA'],
+    ['DEU', 'BEL'], ['BGR', 'HUN'], ['EST', 'BWA'], ['UKR', 'PLW']
+  ];
+  function similarFlag(a, b) {
+    for (var i = 0; i < SIMILAR_FLAGS.length; i++) {
+      var g = SIMILAR_FLAGS[i];
+      if (g.indexOf(a) !== -1 && g.indexOf(b) !== -1) return true;
+    }
+    return false;
+  }
+  function shuffle(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function chalPool() {
+    return countries.filter(function (c) { return chalType === 'flag' || c.cap; });
+  }
+  function chalDistractorOk(cand, picked) {
+    var ans = chalAnswer;
+    if (cand.c === ans.c) return false;
+    if (cand.zh === ans.zh || cand.en === ans.en) return false;
+    if (chalType === 'cap') {
+      if (!cand.cap) return false;
+      if (cand.cap.zh === ans.cap.zh || cand.cap.en === ans.cap.en) return false;
+    } else if (similarFlag(cand.c, ans.c)) return false;
+    for (var i = 0; i < picked.length; i++) {
+      var p = picked[i];
+      if (cand.zh === p.zh || cand.en === p.en) return false;
+      if (chalType === 'cap' && (cand.cap.zh === p.cap.zh || cand.cap.en === p.cap.en)) return false;
+      if (chalType === 'flag' && similarFlag(cand.c, p.c)) return false;
+    }
+    return true;
+  }
+  // Challenge speech is one pre-spliced segment per utterance (audio-v5
+  // packs), so a question plays as a single fluent sentence with no
+  // segment swap or seek in the middle. ans.chal slots:
+  //   0 看國家猜國旗題「哪一面是<國名>的國旗？」
+  //   1 看國家猜首都題「<國名>的首都是哪一個城市？」
+  //   2 看首都猜國家題「<首都>是哪一個國家的首都？」
+  //   3 答對複唸「<國名>，答對了！」  4 答對複唸「<首都>，答對了！」
+  // The correct-answer repeat is Chinese only, no English name.
+  function chalQuestionRefs() {
+    var ans = chalAnswer;
+    if (chalType === 'flag') {
+      return chalMode === 0 ? [G.challenge.whichFlag] : [ans.chal[0]];
+    }
+    return chalMode === 0 ? [ans.chal[1]] : [ans.chal[2]];
+  }
+  function chalAnswerRefs() {
+    var ans = chalAnswer;
+    if (chalType === 'cap' && chalMode === 0) return [ans.chal[4]];
+    return [ans.chal[3]];
+  }
+  function updateStreak() {
+    document.getElementById('chal-streak').textContent = '連續答對 ' + chalStreak;
+  }
+  function newChallengeQuestion() {
+    var pool = chalPool();
+    var ans;
+    do { ans = pool[Math.floor(Math.random() * pool.length)]; }
+    while (pool.length > 1 && ans.c === chalLastCode);
+    chalAnswer = ans;
+    chalLastCode = ans.c;
+    chalAttempted = false;
+    chalSolved = false;
+    var picked = [];
+    var shuffled = shuffle(pool);
+    // Prefer distractors from the same region, then fill from anywhere.
+    [true, false].forEach(function (sameRegion) {
+      shuffled.forEach(function (cand) {
+        if (picked.length >= 3) return;
+        if (sameRegion && cand.region !== ans.region) return;
+        if (chalDistractorOk(cand, picked)) picked.push(cand);
+      });
+    });
+    var options = shuffle([ans].concat(picked));
+
+    var qFlag = document.getElementById('chal-q-flag');
+    var qZh = document.getElementById('chal-q-zh');
+    var qEn = document.getElementById('chal-q-en');
+    var qText = document.getElementById('chal-q-text');
+    qFlag.style.display = 'none';
+    qZh.textContent = ''; qEn.textContent = '';
+    if (chalType === 'flag' && chalMode === 0) {
+      setFlag(qFlag, ans.c, 118);
+      qText.textContent = '這是哪一個國家的國旗？';
+    } else if (chalType === 'flag') {
+      qZh.textContent = ans.zh; qEn.textContent = ans.en;
+      qText.textContent = '哪一面是它的國旗？';
+    } else if (chalMode === 0) {
+      setFlag(qFlag, ans.c, 56);
+      qZh.textContent = ans.zh; qEn.textContent = ans.en;
+      qText.textContent = '它的首都是哪一個城市？';
+    } else {
+      qZh.textContent = ans.cap.zh; qEn.textContent = ans.cap.en;
+      qText.textContent = '它是哪一個國家的首都？';
+    }
+    var fb = document.getElementById('chal-feedback');
+    fb.textContent = ''; fb.className = '';
+    document.getElementById('chal-next').disabled = true;
+
+    var box = document.getElementById('chal-options');
+    box.innerHTML = '';
+    options.forEach(function (opt) {
+      var btn = document.createElement('button');
+      btn.className = 'chal-option';
+      if (chalType === 'flag' && chalMode === 1) {
+        btn.appendChild(flagDiv(opt.c, 88));
+        btn.setAttribute('aria-label', '國旗選項');
+      } else {
+        var name = (chalType === 'cap' && chalMode === 0) ? opt.cap : opt;
+        var zh = document.createElement('div');
+        zh.className = 'opt-zh' + (name.zh.length > 6 ? ' long' : '');
+        zh.textContent = name.zh;
+        var en = document.createElement('div');
+        en.className = 'opt-en';
+        en.textContent = name.en;
+        btn.appendChild(zh); btn.appendChild(en);
+      }
+      btn.addEventListener('click', function () { answerChallenge(opt, btn); });
+      box.appendChild(btn);
+    });
+    playRefs(chalQuestionRefs());
+  }
+  function answerChallenge(opt, btn) {
+    if (chalSolved || btn.disabled) return;
+    var fb = document.getElementById('chal-feedback');
+    if (opt.c === chalAnswer.c) {
+      chalSolved = true;
+      if (!chalAttempted) chalStreak++;
+      updateStreak();
+      btn.classList.add('correct');
+      var all = document.querySelectorAll('.chal-option');
+      for (var i = 0; i < all.length; i++) all[i].disabled = true;
+      fb.textContent = '答對了！'; fb.className = 'good';
+      document.getElementById('chal-next').disabled = false;
+      playRefs(chalAnswerRefs());
+    } else {
+      chalAttempted = true;
+      chalStreak = 0;
+      updateStreak();
+      btn.classList.add('wrong');
+      btn.disabled = true;
+      fb.textContent = '再試一次'; fb.className = 'try';
+      playRefs([G.challenge.tryAgain]);
+    }
+  }
+  function openChallenge(type) {
+    chalType = type;
+    chalMode = 0;
+    chalStreak = 0;
+    chalLastCode = null;
+    updateStreak();
+    var meta = CHAL_MODES[type];
+    document.getElementById('chal-title').textContent = meta.title;
+    document.getElementById('chal-subtitle').textContent = meta.sub;
+    var a = document.getElementById('chal-mode-a');
+    var b = document.getElementById('chal-mode-b');
+    a.textContent = meta.modes[0]; b.textContent = meta.modes[1];
+    a.classList.add('active'); b.classList.remove('active');
+    stopAudio();
+    hideHint();
+    show(challengeView);
+    newChallengeQuestion();
+  }
+  function setChallengeMode(mode) {
+    if (chalMode === mode) return;
+    chalMode = mode;
+    chalStreak = 0;
+    updateStreak();
+    document.getElementById('chal-mode-a').classList.toggle('active', mode === 0);
+    document.getElementById('chal-mode-b').classList.toggle('active', mode === 1);
+    newChallengeQuestion();
+  }
+  document.getElementById('chal-flag-btn').addEventListener('click', function () { openChallenge('flag'); });
+  document.getElementById('chal-cap-btn').addEventListener('click', function () { openChallenge('cap'); });
+  document.getElementById('chal-back').addEventListener('click', function () {
+    stopAudio(); show(globeView);
+  });
+  document.getElementById('chal-mode-a').addEventListener('click', function () { setChallengeMode(0); });
+  document.getElementById('chal-mode-b').addEventListener('click', function () { setChallengeMode(1); });
+  document.getElementById('chal-change').addEventListener('click', function () { newChallengeQuestion(); });
+  document.getElementById('chal-next').addEventListener('click', function () {
+    if (chalSolved) newChallengeQuestion();
+  });
+  document.getElementById('chal-speak').addEventListener('click', function () {
+    if (chalAnswer) playRefs(chalQuestionRefs());
+  });
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      if (globeView.classList.contains('active')) resizeGlobe();
+      if (countryView.classList.contains('active')) drawCountryMap();
+    }, 120);
+  });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(function () {
+      if (globeView.classList.contains('active')) resizeGlobe();
+      if (countryView.classList.contains('active')) drawCountryMap();
+    }, 250);
+  });
+
+  resizeGlobe();
+})();
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function(){});
+    });
+  }
+</script>
+</body>
+</html>
