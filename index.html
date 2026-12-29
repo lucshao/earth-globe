@@ -1215,6 +1215,7 @@
     rows.push(['主要語言', info.lang]);
     rows.push(['貨幣', info.curr]);
     rows.push(['行車方向', info.drive === '—' ? '—' : '靠' + info.drive + '行駛']);
+    rows.push(['駕駛位置', info.drive === '—' ? '—' : (info.drive === '右' ? '左駕 <small>（方向盤在左邊）</small>' : '右駕 <small>（方向盤在右邊）</small>')]);
     var plugHtml = info.plug
       ? '<div class="plug-icons">' + info.plug.split('').map(plugIcon).join('') + '</div>'
       : '—';
