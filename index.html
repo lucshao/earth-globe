@@ -1417,9 +1417,11 @@
     }
     return true;
   }
-  // Challenge speech is one pre-spliced segment per utterance (audio-v5
-  // packs), so a question plays as a single fluent sentence with no
-  // segment swap or seek in the middle. ans.chal slots:
+  // Challenge speech is one pre-recorded segment per utterance, so a
+  // question plays as a single fluent sentence with no segment swap or
+  // seek in the middle. Slot 0 lives in the audio-v6 packs (whole-sentence
+  // recordings; the audio-v5 splice said 「<國名>的的國旗」), the rest in
+  // audio-v5. ans.chal slots:
   //   0 看國家猜國旗題「哪一面是<國名>的國旗？」
   //   1 看國家猜首都題「<國名>的首都是哪一個城市？」
   //   2 看首都猜國家題「<首都>是哪一個國家的首都？」
